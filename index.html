@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tabelline Land</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <section id="screen-home" class="screen active">
+    <h1 class="title">Tabelline<span class="title-accent">Land</span></h1>
+    <p class="subtitle">Scegli un mondo e sconfiggi i fuligginosi!</p>
+    <div id="world-grid" class="world-grid"></div>
+    <button id="btn-stats" class="btn btn-secondary">📊 Statistiche &amp; Badge</button>
+  </section>
+
+  <section id="screen-game" class="screen">
+    <div id="game-hud">
+      <button id="btn-back" class="hud-btn" aria-label="Torna alla mappa">←</button>
+      <div id="hud-table" class="hud-pill"></div>
+      <div id="hud-remaining" class="hud-pill"></div>
+      <div id="hud-streak" class="hud-pill hud-streak">🔥 0</div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <div id="streak-announce" class="streak-announce hidden"></div>
+    <div id="maxcharge-announce" class="maxcharge-announce hidden">⚡ CARICA MASSIMA! ⚡</div>
+
+    <div id="question-box" class="question-box">
+      <div id="question-text" class="question-text">? × ? = ?</div>
+      <input id="answer-input" class="answer-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" aria-label="Risposta">
+    </div>
+
+    <div id="level-complete-overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <h2>🎉 Mondo completato!</h2>
+        <p id="level-complete-text"></p>
+        <div class="overlay-actions">
+          <button id="btn-next-world" class="btn btn-primary">Prossimo mondo →</button>
+          <button id="btn-map" class="btn btn-secondary">Torna alla mappa</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="gameover-overlay" class="overlay hidden">
+      <div class="overlay-card gameover">
+        <h2>💀 Game Over</h2>
+        <p id="gameover-text"></p>
+        <div class="overlay-actions">
+          <button id="btn-retry" class="btn btn-primary">Riprova</button>
+          <button id="btn-gameover-map" class="btn btn-secondary">Torna alla mappa</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-stats" class="screen">
+    <div class="stats-header">
+      <button id="btn-stats-back" class="hud-btn" aria-label="Indietro">←</button>
+      <h1 class="title title-small">Statistiche</h1>
+      <button id="btn-reset" class="btn btn-secondary btn-reset">🗑️ Reset progressi</button>
+    </div>
+    <div id="stats-table-wrap" class="stats-table-wrap"></div>
+    <h2 class="section-title">Badge</h2>
+    <div id="badges-grid" class="badges-grid"></div>
+
+    <div id="reset-confirm-overlay" class="overlay hidden">
+      <div class="overlay-card gameover">
+        <h2>⚠️ Reset progressi</h2>
+        <p>Questa azione cancella tutte le statistiche, i badge e i mondi sbloccati. Non si può annullare. Continuare?</p>
+        <div class="overlay-actions">
+          <button id="btn-reset-confirm" class="btn btn-primary">Sì, cancella tutto</button>
+          <button id="btn-reset-cancel" class="btn btn-secondary">Annulla</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="badge-popup" class="badge-popup hidden">
+    <div class="badge-popup-inner">
+      <div id="badge-popup-icon" class="badge-popup-icon"></div>
+      <div id="badge-popup-text" class="badge-popup-text"></div>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/storage.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/creatures.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
