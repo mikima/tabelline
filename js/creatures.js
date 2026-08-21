@@ -10,13 +10,15 @@ class Creature {
     this.alive = true;
     this.dying = false;
     this.deathT = 0; // 0..1
-    this.spikeCount = 5 + Math.floor(Math.random() * 3);
+    this.spikeCount = CONFIG.explosions.spikeCountMin + Math.floor(Math.random() * CONFIG.explosions.spikeCountVariance);
     this.spikeSeed = Math.random() * Math.PI * 2;
+    const styles = CONFIG.explosions.deathStyles;
+    this.deathStyle = styles[Math.floor(Math.random() * styles.length)];
   }
 
   update(dt) {
     if (this.dying) {
-      this.deathT += dt / 0.35;
+      this.deathT += dt / CONFIG.explosions.deathDurationSec;
       if (this.deathT >= 1) this.alive = false;
       return;
     }
@@ -30,21 +32,63 @@ class Creature {
 
   draw(ctx) {
     if (this.dying) {
-      const scale = 1 + this.deathT * 0.6;
-      const alpha = 1 - this.deathT;
-      ctx.save();
-      ctx.globalAlpha = Math.max(alpha, 0);
-      ctx.translate(this.x, this.y);
-      ctx.scale(scale, scale);
-      drawBlob(ctx, 0, 0, this.r, this.color, this.spikeCount, this.spikeSeed);
-      ctx.restore();
+      if (this.deathStyle === "deflate") {
+        this.drawDeflate(ctx);
+      } else {
+        this.drawPop(ctx);
+      }
       return;
     }
     drawBlob(ctx, this.x, this.y, this.r, this.color, this.spikeCount, this.spikeSeed);
   }
+
+  // Stile "pop": si gonfia leggermente e sparisce in una dissolvenza rapida.
+  drawPop(ctx) {
+    const scale = 1 + this.deathT * 0.6;
+    const alpha = 1 - this.deathT;
+    ctx.save();
+    ctx.globalAlpha = Math.max(alpha, 0);
+    ctx.translate(this.x, this.y);
+    ctx.scale(scale, scale);
+    drawBlob(ctx, 0, 0, this.r, this.color, this.spikeCount, this.spikeSeed);
+    ctx.restore();
+  }
+
+  // Stile "deflate": si appiattisce come se si sgonfiasse, gli occhi
+  // crescono a dismisura e il colore vira al grigio prima di svanire.
+  drawDeflate(ctx) {
+    const ex = CONFIG.explosions;
+    const t = this.deathT;
+    const scaleX = 1 + t * ex.deflateWidenX;
+    const scaleY = Math.max(0.05, 1 - t * ex.deflateSquashY);
+    const eyeScale = 1 + t * ex.deflateEyeGrowth;
+    const color = lerpColor(this.color, ex.deflateGreyColor, Math.min(1, t / ex.deflateFadeStart));
+    const fadeT = Math.max(0, (t - ex.deflateFadeStart) / (1 - ex.deflateFadeStart));
+    ctx.save();
+    ctx.globalAlpha = Math.max(1 - fadeT, 0);
+    ctx.translate(this.x, this.y);
+    ctx.scale(scaleX, scaleY);
+    drawBlob(ctx, 0, 0, this.r, color, this.spikeCount, this.spikeSeed, eyeScale);
+    ctx.restore();
+  }
 }
 
-function drawBlob(ctx, x, y, r, color, spikeCount, spikeSeed) {
+function hexToRgb(hex) {
+  const v = parseInt(hex.slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+
+function lerpColor(hexA, hexB, t) {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  const r = Math.round(a[0] + (b[0] - a[0]) * t);
+  const g = Math.round(a[1] + (b[1] - a[1]) * t);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+  return `rgb(${r},${g},${bl})`;
+}
+
+function drawBlob(ctx, x, y, r, color, spikeCount, spikeSeed, eyeScale) {
+  eyeScale = eyeScale || 1;
   ctx.save();
   ctx.translate(x, y);
 
@@ -66,7 +110,7 @@ function drawBlob(ctx, x, y, r, color, spikeCount, spikeSeed) {
   // occhi
   const eyeOffsetX = r * 0.32;
   const eyeOffsetY = -r * 0.05;
-  const eyeR = r * 0.3;
+  const eyeR = r * 0.3 * eyeScale;
   for (const side of [-1, 1]) {
     ctx.beginPath();
     ctx.fillStyle = "#ffffff";
@@ -85,14 +129,15 @@ class Particle {
   constructor(x, y, color) {
     this.x = x;
     this.y = y;
+    const ex = CONFIG.explosions;
     const angle = Math.random() * Math.PI * 2;
-    const speed = 60 + Math.random() * 160;
+    const speed = ex.particleSpeedMin + Math.random() * ex.particleSpeedRange;
     this.vx = Math.cos(angle) * speed;
     this.vy = Math.sin(angle) * speed;
-    this.r = 2 + Math.random() * 4;
+    this.r = ex.particleRadiusMin + Math.random() * ex.particleRadiusRange;
     this.color = color;
     this.life = 0;
-    this.maxLife = 0.4 + Math.random() * 0.3;
+    this.maxLife = ex.particleLifeMinSec + Math.random() * ex.particleLifeRangeSec;
     this.alive = true;
   }
 
@@ -104,8 +149,8 @@ class Particle {
     }
     this.x += this.vx * dt;
     this.y += this.vy * dt;
-    this.vy += 200 * dt;
-    this.vx *= 0.96;
+    this.vy += CONFIG.explosions.particleGravity * dt;
+    this.vx *= CONFIG.explosions.particleDrag;
   }
 
   draw(ctx) {
