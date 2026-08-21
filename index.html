@@ -32,6 +32,10 @@
     <div id="question-box" class="question-box">
       <div id="question-text" class="question-text">? × ? = ?</div>
       <input id="answer-input" class="answer-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" aria-label="Risposta">
+      <div class="voice-input-wrap">
+        <button id="btn-voice" class="voice-btn" title="Tieni premuto e pronuncia il numero" aria-label="Rispondi a voce">🎤</button>
+        <div id="voice-status" class="voice-status hidden">In ascolto...</div>
+      </div>
     </div>
 
     <div id="level-complete-overlay" class="overlay hidden">
@@ -91,6 +95,7 @@
 <script src="js/storage.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/creatures.js"></script>
+<script src="js/voice.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

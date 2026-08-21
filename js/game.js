@@ -47,7 +47,7 @@ const CONFIG = {
   },
 
   streak: {
-    maxCharge: 7, // corrette di fila per la carica massima
+    maxCharge: 5, // corrette di fila per la carica massima
     announceLevels: [2, 3, 4, 5], // a queste serie appare l'annuncio "Serie x N!"
   },
 
@@ -138,6 +138,8 @@ const hudRemaining = document.getElementById("hud-remaining");
 const hudStreak = document.getElementById("hud-streak");
 const questionText = document.getElementById("question-text");
 const answerInput = document.getElementById("answer-input");
+const btnVoice = document.getElementById("btn-voice");
+const voiceStatusEl = document.getElementById("voice-status");
 const levelCompleteOverlay = document.getElementById("level-complete-overlay");
 const levelCompleteText = document.getElementById("level-complete-text");
 const btnNextWorld = document.getElementById("btn-next-world");
@@ -231,6 +233,7 @@ btnBack.addEventListener("click", () => {
   gameActive = false;
   stopLoop();
   Music.stop();
+  VoiceInput.stop();
   levelCompleteOverlay.classList.add("hidden");
   gameoverOverlay.classList.add("hidden");
   renderWorldGrid();
@@ -366,6 +369,49 @@ answerInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") submitAnswer();
 });
 
+// ---------- Input vocale ----------
+// Il pulsante microfono coesiste con la digitazione: non c'è nessun
+// interruttore di modalità, si tiene premuto per parlare o si digita, a scelta.
+
+if (!VoiceInput.supported) {
+  btnVoice.disabled = true;
+  btnVoice.title = "Riconoscimento vocale non supportato in questo browser";
+}
+
+VoiceInput.onListeningChange = (isListening) => {
+  btnVoice.classList.toggle("listening", isListening);
+  voiceStatusEl.classList.toggle("hidden", !isListening);
+};
+
+VoiceInput.onResult = (value) => {
+  if (!gameActive || answerLocked) return;
+  if (value == null) {
+    flashInput(false); // "non ho capito": stesso feedback visivo di una risposta errata, senza contare come tentativo
+    return;
+  }
+  answerInput.value = String(value);
+  submitAnswer();
+};
+
+VoiceInput.onError = () => {
+  if (gameActive && !answerLocked) flashInput(false);
+};
+
+function startVoiceInput(e) {
+  e.preventDefault();
+  if (!gameActive || answerLocked) return;
+  VoiceInput.start();
+}
+function stopVoiceInput(e) {
+  e.preventDefault();
+  VoiceInput.stop();
+}
+
+btnVoice.addEventListener("pointerdown", startVoiceInput);
+btnVoice.addEventListener("pointerup", stopVoiceInput);
+btnVoice.addEventListener("pointerleave", stopVoiceInput);
+btnVoice.addEventListener("pointercancel", stopVoiceInput);
+
 function submitAnswer() {
   if (answerLocked || !gameActive) return;
   const raw = answerInput.value.trim();
@@ -436,9 +482,14 @@ function playDeathSounds(targets) {
   chosen.forEach((c, i) => {
     setTimeout(() => {
       if (c.deathStyle === "deflate") {
-        Sound.sizzle(s.sizzlePitchMin + Math.random() * (s.sizzlePitchMax - s.sizzlePitchMin));
+        Sound.sizzle(
+          s.sizzlePitchMin +
+            Math.random() * (s.sizzlePitchMax - s.sizzlePitchMin),
+        );
       } else {
-        Sound.pop(s.popPitchMin + Math.random() * (s.popPitchMax - s.popPitchMin));
+        Sound.pop(
+          s.popPitchMin + Math.random() * (s.popPitchMax - s.popPitchMin),
+        );
       }
     }, i * s.deathSoundStaggerMs);
   });
@@ -528,6 +579,7 @@ btnMap.addEventListener("click", () => {
   gameActive = false;
   stopLoop();
   Music.stop();
+  VoiceInput.stop();
   renderWorldGrid();
   showScreen("home");
 });
@@ -555,6 +607,7 @@ btnGameoverMap.addEventListener("click", () => {
   gameActive = false;
   stopLoop();
   Music.stop();
+  VoiceInput.stop();
   renderWorldGrid();
   showScreen("home");
 });
@@ -587,7 +640,9 @@ function loop(timestamp) {
     if (c.alive && !c.dying && c.y > lowestY) lowestY = c.y;
   }
   const dangerY = rect.height * CONFIG.music.dangerHeightFraction;
-  Music.setTargetRate(lowestY >= dangerY ? CONFIG.music.dangerRate : CONFIG.music.normalRate);
+  Music.setTargetRate(
+    lowestY >= dangerY ? CONFIG.music.dangerRate : CONFIG.music.normalRate,
+  );
   Music.update(dt, CONFIG.music.rateLerpSpeed);
 
   for (const p of particles) p.update(dt);
