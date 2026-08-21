@@ -10,9 +10,10 @@ function defaultState() {
     tables[t] = { correct: 0, wrong: 0, totalTimeMs: 0, attempts: 0 };
   }
   return {
-    unlockedWorld: 1,
+    unlockedWorld: 2, // la tabellina dell'1 è considerata già acquisita: si parte con 1 e 2 sbloccate
     tables,
-    badges: [] // array di id tipo "t3_50"
+    badges: [], // array di id tipo "t3_50"
+    mixHighScore: 0
   };
 }
 
@@ -93,6 +94,21 @@ const Store = {
 
   hasBadge(table, threshold) {
     return this.load().badges.includes(`t${table}_${threshold}`);
+  },
+
+  getMixHighScore() {
+    return this.load().mixHighScore || 0;
+  },
+
+  // Registra il punteggio di fine sessione Mix; ritorna true se è un nuovo record
+  recordMixScore(score) {
+    const s = this.load();
+    if (score > (s.mixHighScore || 0)) {
+      s.mixHighScore = score;
+      this.save();
+      return true;
+    }
+    return false;
   },
 
   reset() {

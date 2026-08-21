@@ -19,14 +19,14 @@ const CONFIG = {
       "#F783AC",
     ],
     // conteggio totale animaletti del livello n: countBase * ((n-1)^2 + 1)
-    countBase: 200,
+    countBase: 50,
     // dimensione di ogni ondata a schermo: min(count, (waveBase + n*waveStep) * waveMultiplier)
     waveBase: 24,
     waveStep: 8,
     waveMultiplier: 100,
     // velocità di caduta (px/s): speedBase + n*speedStep, poi variata a caso
-    speedBase: 4,
-    speedStep: 3,
+    speedBase: 3,
+    speedStep: 2,
     speedVarianceMin: 0.8, // moltiplicatore minimo applicato alla velocità
     speedVarianceMax: 1.3, // moltiplicatore massimo applicato alla velocità
     // raggio animaletto (px): max(radiusMin, radiusBase - n*radiusStep)
@@ -79,6 +79,10 @@ const CONFIG = {
     visualDurationSec: 0.6,
   },
 
+  mix: {
+    maxChargeBonus: 200, // punti bonus extra quando scatta lo strike in modalità Mix
+  },
+
   sound: {
     maxDeathSoundsPerBatch: 16, // limite di suoni contemporanei per non creare un muro di rumore
     deathSoundStaggerMs: 18, // ritardo tra un suono e il successivo (effetto "raffica")
@@ -128,6 +132,7 @@ const screens = {
   stats: document.getElementById("screen-stats"),
 };
 const worldGrid = document.getElementById("world-grid");
+const btnMix = document.getElementById("btn-mix");
 const btnStats = document.getElementById("btn-stats");
 const btnStatsBack = document.getElementById("btn-stats-back");
 const btnBack = document.getElementById("btn-back");
@@ -135,12 +140,14 @@ const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 const hudTable = document.getElementById("hud-table");
 const hudRemaining = document.getElementById("hud-remaining");
+const hudScoreEl = document.getElementById("hud-score");
 const hudStreak = document.getElementById("hud-streak");
 const questionText = document.getElementById("question-text");
 const answerInput = document.getElementById("answer-input");
 const btnVoice = document.getElementById("btn-voice");
 const voiceStatusEl = document.getElementById("voice-status");
 const levelCompleteOverlay = document.getElementById("level-complete-overlay");
+const levelCompleteTitle = document.getElementById("level-complete-title");
 const levelCompleteText = document.getElementById("level-complete-text");
 const btnNextWorld = document.getElementById("btn-next-world");
 const btnMap = document.getElementById("btn-map");
@@ -163,6 +170,9 @@ const btnResetCancel = document.getElementById("btn-reset-cancel");
 // ---------- Stato di gioco ----------
 
 let currentWorld = 1;
+let isMixMode = false;
+let mixScore = 0;
+let questionTable = 1;
 let creatures = [];
 let particles = [];
 let streak = 0;
@@ -220,8 +230,15 @@ function renderWorldGrid() {
     }
     worldGrid.appendChild(btn);
   }
+  updateMixButtonLabel();
 }
 
+function updateMixButtonLabel() {
+  const best = Store.getMixHighScore();
+  btnMix.textContent = best > 0 ? `🎲 Modalità Mix — record: ${best}` : "🎲 Modalità Mix";
+}
+
+btnMix.addEventListener("click", () => startMix());
 btnStats.addEventListener("click", () => {
   renderStats();
   showScreen("stats");
@@ -230,6 +247,8 @@ btnStatsBack.addEventListener("click", () => {
   showScreen("home");
 });
 btnBack.addEventListener("click", () => {
+  if (isMixMode) Store.recordMixScore(mixScore);
+  isMixMode = false;
   gameActive = false;
   stopLoop();
   Music.stop();
@@ -257,24 +276,42 @@ window.addEventListener("resize", () => {
 // ---------- Avvio mondo ----------
 
 function startWorld(n) {
+  isMixMode = false;
   currentWorld = n;
-  currentCfg = getWorldConfig(n);
+  beginLevel(getWorldConfig(n), `✖️ Tabellina del ${n}`);
+}
+
+// Modalità Mix: propone moltiplicazioni pescate da tutte le tabelline
+// sbloccate finora invece che da una sola. Difficoltà/aspetto presi dal
+// mondo più avanzato già sbloccato.
+function startMix() {
+  isMixMode = true;
+  currentWorld = Store.load().unlockedWorld;
+  beginLevel(getWorldConfig(currentWorld), "🎲 Modalità Mix");
+}
+
+function beginLevel(cfg, hudText) {
+  currentCfg = cfg;
   creatures = [];
   particles = [];
   streak = 0;
+  mixScore = 0;
   megarayActive = false;
   gameActive = true;
   levelCompleteOverlay.classList.add("hidden");
   gameoverOverlay.classList.add("hidden");
   updateStreakHud();
+  hudRemaining.classList.toggle("hidden", isMixMode);
+  hudScoreEl.classList.toggle("hidden", !isMixMode);
+  updateScoreHud();
 
   showScreen("game");
   resizeCanvas();
 
-  remainingToSpawn = currentCfg.count;
-  hudTable.textContent = `✖️ Tabellina del ${n}`;
+  remainingToSpawn = cfg.count;
+  hudTable.textContent = hudText;
 
-  spawnWave(Math.min(remainingToSpawn, currentCfg.waveSize));
+  spawnWave(Math.min(remainingToSpawn, cfg.waveSize));
   updateRemainingHud();
   newQuestion();
 
@@ -294,6 +331,7 @@ function spawnWave(count) {
   const cfg = currentCfg;
   const sp = CONFIG.spawn;
   const w = CONFIG.world;
+  const unlockedWorld = Store.load().unlockedWorld;
   for (let i = 0; i < count; i++) {
     const x =
       cfg.radius * sp.sideMarginFactor +
@@ -304,7 +342,11 @@ function spawnWave(count) {
       cfg.speed *
       (w.speedVarianceMin +
         Math.random() * (w.speedVarianceMax - w.speedVarianceMin));
-    creatures.push(new Creature(x, y, cfg.radius, cfg.color, vy));
+    // in modalità Mix ogni animaletto ha un colore a caso tra quelli delle tabelline sbloccate
+    const color = isMixMode
+      ? w.colors[Math.floor(Math.random() * unlockedWorld) % w.colors.length]
+      : cfg.color;
+    creatures.push(new Creature(x, y, cfg.radius, color, vy));
   }
   remainingToSpawn -= count;
 }
@@ -321,9 +363,15 @@ function updateRemainingHud() {
   hudRemaining.textContent = `👻 ${alive + remainingToSpawn}`;
 }
 
+function updateScoreHud() {
+  hudScoreEl.textContent = `🏆 ${mixScore}`;
+}
+
 // Da chiamare dopo aver marcato creature come "dying": prosegue con la
 // prossima domanda, fa partire l'ondata successiva se quella a schermo è
-// esaurita, oppure conclude il livello se non resta più nulla da far scendere.
+// esaurita. In modalità Mix non si conclude mai: si ricarica un nuovo lotto
+// all'infinito, finché non si tocca il fondo. Nelle tabelline normali,
+// invece, esaurito tutto si conclude il livello.
 function afterDestruction() {
   gameActive = true;
   updateRemainingHud();
@@ -333,6 +381,13 @@ function afterDestruction() {
     return;
   }
   if (remainingToSpawn > 0) {
+    spawnWave(Math.min(remainingToSpawn, currentCfg.waveSize));
+    updateRemainingHud();
+    newQuestion();
+    return;
+  }
+  if (isMixMode) {
+    remainingToSpawn = currentCfg.count;
     spawnWave(Math.min(remainingToSpawn, currentCfg.waveSize));
     updateRemainingHud();
     newQuestion();
@@ -355,7 +410,10 @@ function updateStreakHud() {
 
 function newQuestion() {
   const a = 1 + Math.floor(Math.random() * 10);
-  const b = currentWorld;
+  const b = isMixMode
+    ? 1 + Math.floor(Math.random() * Store.load().unlockedWorld)
+    : currentWorld;
+  questionTable = b;
   questionAnswer = a * b;
   questionText.textContent = `${a} × ${b} = `;
   answerInput.value = "";
@@ -425,12 +483,21 @@ function submitAnswer() {
   if (value === questionAnswer) {
     streak += 1;
     updateStreakHud();
-    const newBadges = Store.recordAttempt(currentWorld, true, elapsed);
+    const newBadges = Store.recordAttempt(questionTable, true, elapsed);
     Sound.correct();
     flashInput(true);
     queueBadges(newBadges);
 
+    if (isMixMode) {
+      mixScore += questionAnswer;
+      updateScoreHud();
+    }
+
     if (streak === CONFIG.streak.maxCharge) {
+      if (isMixMode) {
+        mixScore += CONFIG.mix.maxChargeBonus;
+        updateScoreHud();
+      }
       triggerMaxCharge();
       return;
     }
@@ -446,7 +513,7 @@ function submitAnswer() {
   } else {
     streak = 0;
     updateStreakHud();
-    Store.recordAttempt(currentWorld, false, elapsed);
+    Store.recordAttempt(questionTable, false, elapsed);
     Sound.wrong();
     flashInput(false);
     setTimeout(newQuestion, CONFIG.timings.wrongAnswerDelayMs);
@@ -520,6 +587,11 @@ function triggerMaxCharge() {
       spawnExplosion(particles, c, CONFIG.explosions.particlesMaxCharge);
     }
     playDeathSounds(targets);
+    // Lo strike è un bonus "gratis": non deve ridurre il conteggio del
+    // livello, che scende solo per risultati di moltiplicazioni corrette.
+    // Rimettiamo in coda quanti ne abbiamo appena spazzati via, così
+    // dovranno comunque essere sconfitti a suon di risposte giuste.
+    remainingToSpawn += targets.length;
     streak = 0;
     updateStreakHud();
     afterDestruction();
@@ -556,7 +628,10 @@ function processBadgeQueue() {
 
 // ---------- Livello completato ----------
 
+// La modalità Mix è infinita e non passa mai da qui: finisce solo con un
+// game over (vedi sotto), dove si registra il punteggio.
 function showLevelComplete() {
+  levelCompleteTitle.textContent = "🎉 Mondo completato!";
   const wasLast = currentWorld >= TOTAL_WORLDS;
   Store.unlockNext(currentWorld);
 
@@ -565,6 +640,7 @@ function showLevelComplete() {
     btnNextWorld.classList.add("hidden");
   } else {
     levelCompleteText.textContent = `Hai completato la tabellina del ${currentWorld}! Il prossimo mondo è ora sbloccato.`;
+    btnNextWorld.textContent = "Prossimo mondo →";
     btnNextWorld.classList.remove("hidden");
   }
   levelCompleteOverlay.classList.remove("hidden");
@@ -576,6 +652,7 @@ btnNextWorld.addEventListener("click", () => {
 });
 btnMap.addEventListener("click", () => {
   levelCompleteOverlay.classList.add("hidden");
+  isMixMode = false;
   gameActive = false;
   stopLoop();
   Music.stop();
@@ -594,16 +671,28 @@ function triggerGameOver() {
 }
 
 function showGameOver() {
-  gameoverText.textContent = `Un animaletto ha toccato il fondo nella tabellina del ${currentWorld}! Riprova.`;
+  if (isMixMode) {
+    const isRecord = Store.recordMixScore(mixScore);
+    gameoverText.textContent = isRecord
+      ? `Un animaletto ha toccato il fondo! Nuovo record: ${mixScore} 🏆`
+      : `Un animaletto ha toccato il fondo! Punteggio: ${mixScore} (record: ${Store.getMixHighScore()})`;
+  } else {
+    gameoverText.textContent = `Un animaletto ha toccato il fondo nella tabellina del ${currentWorld}! Riprova.`;
+  }
   gameoverOverlay.classList.remove("hidden");
 }
 
 btnRetry.addEventListener("click", () => {
   gameoverOverlay.classList.add("hidden");
-  startWorld(currentWorld);
+  if (isMixMode) {
+    startMix();
+  } else {
+    startWorld(currentWorld);
+  }
 });
 btnGameoverMap.addEventListener("click", () => {
   gameoverOverlay.classList.add("hidden");
+  isMixMode = false;
   gameActive = false;
   stopLoop();
   Music.stop();
